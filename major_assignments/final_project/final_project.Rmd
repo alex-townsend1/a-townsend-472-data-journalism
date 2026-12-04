@@ -1,0 +1,84 @@
+---
+title: "Final Project"
+author: "Alex Townsend"
+date: "December 3rd, 2026"
+output:
+  html_document:
+    theme: cerulean
+    highlight: pygments
+    toc: true
+    toc_float:
+      collapsed: true
+      smooth_scroll: false
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Introduction 
+This project analyzes crime statistics in the United States provided by the FBI's Uniform Crime Reporting (UCR) Program over a two-year period, from August 2024 to July 2026. By comparing data from August 2024–July 2025 against August 2025–July 2026, this analysis examines trends across states and local agencies, breaking down total crime counts, percentage changes, and specific categories of violent and property crimes.
+
+## Libraries 
+```{r}
+options(scipen = 999)
+library(tidyverse)
+library(janitor)
+```
+## Set-Up and Clean Names
+```{r}
+ucr_clean <- read_csv("data/ucr_us.csv") |>
+  clean_names() |>
+  mutate(
+    state = str_sub(ori, 1, 2),
+    population = as.numeric(population),
+    common_months = as.integer(common_months)
+  ) |>
+  relocate(state, agency_name, agency_unit, pop_code, population, common_months)
+
+glimpse(ucr_clean)
+```
+
+## Question 1: Is crime truly more prevalent in major cities than in suburban or rural areas?
+While metropolitan areas naturally record higher total crime counts, raw numbers don't show whether crime is actually happening at a higher rate proportionally. For example, 30 crimes in Baltimore versus 10 in College Park over a single year clearly means more incidents occurred in Baltimore. However, Baltimore also has a vastly larger population—and in a college town like College Park, a significant portion of the population isn't even living there for roughly five months out of the year. To fairly compare these areas, we have to look beyond raw totals and examine crime relative to population.
+
+```{r}
+
+
+```
+
+## Answer 1:
+
+----------------------------------------------------------------------------------------------
+## Question 2: Is ICE really lowering crime rates?
+A big thing that Trump has used to justify the deployment of ICE is that Immigrants are committing violent crimes against Americans. ICE was deployed more heavily starting in January 2025 when he started his second term. While the dataset doesn’t have a nationality tab for criminals, would Trump's claims be validated, say, in high-immigrant cities/communities in states close to the US/Mexico border, like say El Paso and San Diego? 
+
+```{r}
+
+```
+
+## Answer 2:
+---------------------------------------------------------------------------------------------
+## Question 3: Where are we seeing crime diminish the most?
+The FBI says that crime has decreased in the past year. Is this true nationwide, or is it more prominent in some areas over others? Are they talking about the overall total number of crimes reported, or individual areas? 
+```{r}
+
+```
+## Answer 3:
+----------------------------------------------------------------------------------------------
+## Question 4: Where are we seeing crime rates rise?
+The United States has many different cities and counties; I would find it hard to believe that crime has decreased in every single city in the United States under the UCR. What are some of these places that didn’t see crime diminish, and what might be happening in these areas that could explain it? 
+```{r}
+
+```
+
+## Answer 4:
+----------------------------------------------------------------------------------------------
+## Question 5: What types of violent crimes are rising and falling? (Murders, Homicides, Rapes, Robberies, Aggravated Assaults, etc.)
+The UCR said that there was an 18.3 percent drop in murders from August 2025 - July 2026. They said there was a 12 percent drop in property crime over the same time frame. What crimes have seen the biggest dip in reporting, and where do laws exist in the country to reduce those crimes? 
+```{r}
+
+```
+
+## Answer 5:
+----------------------------------------------------------------------------------------------
