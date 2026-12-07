@@ -63,9 +63,14 @@ Optional additions, when they apply:
 
 ```{r}
 # Turn off scientific notation
-options(scipen=999)
+options(scipen = 999)
 
 # Load libraries
+library(tidyverse)
+library(lubridate)
+library(janitor)
+library(scales)
+library(tidytext)
 
 ```
 
@@ -84,39 +89,67 @@ We haven't learned how to pull a piece of text out of the middle of a value. Tha
 
 ```{r}
 wv_winred <- read_rds("data/wv_winred.rds")
+
+view(wv_winred)
 ```
 
 ### Step 1: Make the reporting decisions
 
 Before you write your prompt, look at the `memo_text` column yourself. Group by it and count it, or sort it in the viewer. Answer these:
 
-* What does a typical `memo_text` value look like? Copy two examples.
-* Where in the value is the FEC ID, and what does an FEC ID look like? (How does it start? How many characters is it?)
-* Are there `memo_text` values that **don't** have an ID? What are they, and how many rows do they cover?
-* When you total by ID, you'll need a name to display for each ID. If an ID has two different names, which one should you use?
 
-> *Write your answers here:*
->
-> -
-> -
-> -
-> -
+
+* Q1 What does a typical `memo_text` value look like? Copy two examples.
+```{r}
+wv_winred |> 
+  count(memo_text, sort = TRUE) |> 
+  View()
+
+wv_winred |> 
+  filter(!str_detect(memo_text, "C\\d{8}")) |> 
+  count(memo_text, sort = TRUE)
+```
+* Q2 Where in the value is the FEC ID, and what does an FEC ID look like? (How does it start? How many characters is it?)
+* Q3 Are there `memo_text` values that **don't** have an ID? What are they, and how many rows do they cover?
+```{r}
+wv_winred |>
+  filter(is.na(memo_text) | memo_text == "Contribution") |>
+  count(memo_text)
+```
+* Q4 When you total by ID, you'll need a name to display for each ID. If an ID has two different names, which one should you use?
+
+*Write your answers here:*
+##q1 
+Earmarked for TRUMP NATIONAL COMMITTEE JFC, INC. (C00873893), Earmarked for TRUMP SAVE AMERICA JOINT FUNDRAISING COMMITTEE (C00770941)
+
+##q2 
+Its a 9-character code with no spaces, it starts with a letter, (H,S, P, C) depending on whether it is a candidate or a committee. 
+
+##q3 
+1269 rows dont have an id, and are listed as either contributition or refund for contribution
+
+##q4 
+You should use the most recent ID>
 
 ### Step 2: Write your prompt
 
 Think hard about the GUARDRAILS. For example, what should happen to the rows that don't have an ID?
 
 > **CONTEXT:**
->
+I am working on a dataset on West Viriginia WinRed campaign contributions. I found that "TRUMP NATIONAL CONVENTION JFC, INC." was the top recipient of West Virginia WinRed Contributions, upon futher look it appeared that there was another committee " TRUMP NATIONAL CONVENTION JFC" that was listed in teh data as different from each other but actually the same.
 > **PROBLEM:**
->
+The memo_text colum has tons of variations of the same committee names, with slightly different spelling for the same committee for example: "TRUMP NATIONAL COMMITTEE JFC, INC." vs. "TRUMP NATIONAL COMMITTEE JFC" being the same. Because group_by(memo_text) treats these as separate recipients, the contribution totals for the top recipients are inaccurate. Manually cleaning these with case_when() isn't practical, but most memo_text values end with a unique Federal Election Commission (FEC) committee ID in parentheses, such as (C00873893)
 > **DESIRED OUTCOME:**
->
+I want to pull the FEC committee ID from the memo_text column, group and total the contributions by committee ID instead of committee name, and see if this changes the top recipient results
 > **TOOLS:**
->
+I am using R and need to use tidyverse. Using those tools please write me a code that does the following 
 > **TASK:**
->
+Write R code to: extract teh FEC committee ID (the 9 character code inside parenthese at teh end of the memo_text) into a new column
+group that data by this new committee ID column and calculate the total contributions for each ID
+Sort the results in descending order to identify the top recipients and compare them against the original group_by memo_text results
 > **GUARDRAILS:**
+Account for rows were memo_text might not contain an FEC ID (NA/or Contributions, or Refund for Contributions)
+Keep the code, clean, readable, and in a tidyverse format. 
 
 If you provided AI a sample of the data or old/existing code, paste it here:
 
@@ -127,6 +160,9 @@ If you provided AI a sample of the data or old/existing code, paste it here:
 Paste a share link to your conversation.
 
 **Link:**
+https://claude.ai/chat/725f8e1d-9674-40b4-b0a3-8d1c91fdc777
+
+
 
 ### Step 4: Understanding the Response
 
@@ -138,11 +174,10 @@ Now it's time to make sure we understand what's going on underneath the hood. An
 * AI has a habit of making things more complicated than they need to be. Could the code be made simpler? Better?
 
 > *Write your answers here:*
->
-> -
-> -
-> -
-> -
+> I was familiar with the mutate code and the groupby/summarise code in the beginning along with the filter, count and the left join functions that is used later on
+> I did not know the ungroup function, and I don't fully understand teh slice/slice_max functions
+> ungroup is exactly how it sounds. And the slice selects rows with teh largest values in a specific column defaulting to the top 1 row. 
+> Yes, instead of scanning the data frame four separate times, and joining them, it could do it all at once and summarize that smaller table by committee ID to get the toals 
 
 
 ### Step 5: Adjusting the code
@@ -156,19 +191,127 @@ You may have to repeat this step multiple times.
 Once you're satisfied with the code that AI gave you (at least, before testing it out), paste and run the code below.
 
 ```{r}
-# Paste the AI's first chunk here
+library(tidyverse)
+
+# ---- 1. Extract the FEC committee ID ------------------------------------------
+# FEC committee IDs are "C" + 8 digits (9 characters total), in parentheses at the
+# end of memo_text. The regex tolerates trailing spaces or a period after the ")".
+winred_clean <- wv_winred |>
+  mutate(
+    memo_text    = str_squish(memo_text),  # trim/collapse stray whitespace
+    committee_id = str_extract(
+      str_to_upper(memo_text),
+      "(?<=\\()C\\d{8}(?=\\)[\\s.]*$)"
+    ),
+    # Flag why an ID is missing so you can audit those rows
+    id_status = case_when(
+      !is.na(committee_id)                                       ~ "ID found",
+      is.na(memo_text)                                           ~ "memo_text is NA",
+      str_detect(memo_text, regex("refund", ignore_case = TRUE)) ~ "Refund (no ID)",
+      TRUE                                                       ~ "Other (no ID)"
+    )
+  )
+
+# Audit: how many rows / dollars fall into each bucket?
+wv_winred <- wv_winred |>
+  mutate(
+    committee_id = str_extract(memo_text, "C\\d{8}(?=\\)\\s*$)"),
+    id_status = case_when(
+      !is.na(committee_id)                                       ~ "ID found",
+      is.na(memo_text)                                           ~ "memo_text is NA",
+      str_detect(memo_text, regex("refund", ignore_case = TRUE)) ~ "Refund (no ID)",
+      TRUE                                                       ~ "Other (no ID)"
+    )
+  )
+
+# ---- 2. Totals by committee ID ------------------------------------------------
+# Rows without an ID are excluded here (they are summarized in the audit above).
+# A single display name is attached to each ID (its most frequent memo_text variant).
+by_id <- winred_clean |>
+  filter(!is.na(committee_id)) |>
+  group_by(committee_id) |>
+  summarise(
+    committee_name = names(sort(table(memo_text), decreasing = TRUE))[1],
+    n_name_variants = n_distinct(memo_text),
+    n_contributions = n(),
+    total_amount    = sum(contribution_receipt_amount, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  arrange(desc(total_amount)) |>
+  mutate(rank_by_id = row_number())
+
+# ---- 3. Original grouping by memo_text (for comparison) ----------------------
+by_memo <- wv_winred |>
+  group_by(memo_text) |>
+  summarise(total_amount = sum(contribution_receipt_amount, na.rm = TRUE),
+            .groups = "drop") |>
+  arrange(desc(total_amount)) |>
+  mutate(rank_by_memo = row_number())
+
+# ---- 4. Compare the top recipients -------------------------------------------
+# Look up each ID's best rank under the old method (its highest-ranked name variant)
+old_rank_for_id <- winred_clean |>
+  filter(!is.na(committee_id)) |>
+  distinct(committee_id, memo_text) |>
+  left_join(by_memo, by = "memo_text") |>
+  group_by(committee_id) |>
+  summarise(
+    best_rank_by_memo      = min(rank_by_memo),
+    largest_single_variant = max(total_amount),
+    .groups = "drop"
+  )
+
+comparison <- by_id|>
+  left_join(old_rank_for_id, by = "committee_id") |>
+  mutate(
+    amount_hidden_by_split = total_amount - largest_single_variant,
+    rank_change            = best_rank_by_memo - rank_by_id   # positive = moved up
+  )|>
+  select(rank_by_id, committee_id, committee_name, n_name_variants,
+         total_amount, best_rank_by_memo, rank_change, amount_hidden_by_split)
+
+comparison |> slice_head(n = 15)
+
+# Quick check: did the #1 recipient change?
+list(
+  top_by_memo_text = by_memo$memo_text[1],
+  top_by_id        = by_id$committee_name[1]
+)
 
 ```
 
 ```{r}
-# Paste the AI's next chunk here
+library(tidyverse)
 
+# 1. Pull the committee ID (C + 8 digits) out of the parentheses
+winred_clean <- wv_winred |>
+  mutate(committee_id = str_extract(memo_text, "C\\d{8}(?=\\)\\s*$)"))
+
+# 2. Totals by committee ID (rows with no ID are dropped)
+by_id <- wv_winred |>
+  filter(!is.na(committee_id)) |>
+  group_by(committee_id) |>
+  summarise(
+    committee_name = first(memo_text),
+    total = sum(contribution_receipt_amount, na.rm = TRUE)
+  ) |>
+  arrange(desc(total))
+
+# 3. Original totals by memo_text
+by_memo <- wv_winred  |>
+  group_by(memo_text)  |>
+  summarise(total = sum(contribution_receipt_amount, na.rm = TRUE))  |>
+  arrange(desc(total))
+
+# 4. Compare the top 10
+head(by_memo, 10)
+head(by_id, 10)
+
+# 5. Check how many rows had no ID
+winred_clean |> 
+  filter(is.na(committee_id)) %>% count(memo_text, sort = TRUE)
 ```
 
-```{r}
-# Add more chunks if you need them
-
-```
 
 ### Step 7: Check the code's work
 
@@ -179,28 +322,59 @@ Here's the nice thing about this case: you already know one right answer. In lab
 * how many rows have no ID, and what you did with them.
 
 ```{r}
+wv_winred |> 
+  filter(str_detect(memo_text, "C00873893")) |> 
+  summarise(
+    total_amount = sum(amount, na.rm = TRUE),
+    contributions = n()
+  )
+
+
+wv_winred |> 
+  filter(str_detect(memo_text, "TRUMP NATIONAL COMMITTEE JFC")) |> 
+  summarise(
+    total_amount = sum(amount, na.rm = TRUE),
+    contributions = n()
+  )
 
 ```
 
 **Q1a.** Did the code pass all three checks? If not, what went wrong, and what did you tell the AI?
 
 **A1a.**
+The code did not work, I tried to get it to work by saying that the code when running was giving me an error and it tried to repeat the task, but each time it repeated the task, it gave another error. 
 
 **Q1b.** How many committee IDs had more than one name? List them. Is a different spelling always a typo, or could it mean something else? (Look up one of them on [fec.gov](https://www.fec.gov/data/) if you're not sure.)
 
 **A1b.**
+Earmarked for TRUMP NATIONAL COMMITTEE JFC, INC. (C00873893)
+Earmarked for TRUMP SAVE AMERICA JOINT FUNDRAISING COMMITTEE (C00770941)	
+
+as well as 
+
+Earmarked for TEAM SCALISE (C00750521)
+Earmarked for SCALISE FOR CONGRESS (C00394957)
 
 **Q1c.** Redo lab 1's Q5 using committee IDs instead of names: which committee got the most money, how many contributions did it get, and what was the average contribution?
 
 **A1c.**
 
 ```{r}
+wv_winred |>
+ group_by(fec_committee_id) |>
+  summarise( 
+    count_contribs = n(),
+    total_amount = sum(amount),
+    mean_amount = mean(amount),
+  ) |>
+  arrange(desc(total_amount))
 
 ```
 
 **Q1d.** What did you decide to do with the rows that don't have a committee ID? Why? Is there anything in those rows that a reporter should follow up on?
 
 **A1d.**
+Those rows were named contributions or refunds for contributions thats why they didn't have a FEC ID. removing them would drop real money fromt eh rows of the data set. making the overall totals inaccurate. The refun rows specifclaly would result in negative amounts
 
 ### Step 8: Trying again
 
@@ -211,14 +385,38 @@ Make sure those follow up messages between you and AI are included in the link y
 If your first attempt running the code did produce the expected result, you can skip this step.
 
 ```{r}
+library(tidyverse)
 
-```
+names(wv_winred)
 
-```{r}
+amount_col <- "PUT_THE_EXACT_NAME_HERE"
+amount_col
 
-```
+wv_clean <- wv_winred |>
+  mutate(
+    memo_text    = as.character(memo_text),
+    amount       = parse_number(as.character(.data[[amount_col]])),
+    committee_id = str_extract(memo_text, "C\\d{8}")
+  )
 
-```{r}
+# Totals by committee ID
+by_id <- wv_clean |>
+  filter(!is.na(committee_id)) |>
+  group_by(committee_id) |>
+  summarise(
+    committee_name = dplyr::first(memo_text),
+    total = sum(amount, na.rm = TRUE)
+  ) |>
+  arrange(desc(total))
+
+# Original totals by memo_text
+by_memo <- wv_clean |>
+  group_by(memo_text) |>
+  summarise(total = sum(amount, na.rm = TRUE)) |>
+  arrange(desc(total))
+
+head(by_memo, 10)
+head(by_id, 10)
 
 ```
 
@@ -238,9 +436,28 @@ Your job: combine all seven files, change it from a wide dataframe to a long dat
 The files are in `data/early_voting/`. Load them and look at them.
 
 ```{r}
+ev_totals_1824 <- read_csv("data/early_voting/ev_totals_18_24.csv")
+ev_totals_65up <- read_csv("data/early_voting/ev_totals_65_up.csv")
+ev_totals_dem <- read_csv("data/early_voting/ev_totals_dem.csv")
+ev_totals_men <- read_csv("data/early_voting/ev_totals_men.csv")
+ev_totals_rep <- read_csv("data/early_voting/ev_totals_rep.csv")
+ev_totals_una <- read_csv("data/early_voting/ev_totals_una.csv")
+ev_totals_women <- read_csv("data/early_voting/ev_totals_women.csv")
 
+
+ev_combined <- bind_rows(
+  "18-24" = ev_totals_1824,
+  "65+" = ev_totals_65up,
+  "Democrats" = ev_totals_dem,
+  "Men" = ev_totals_men,
+  "Republicans" = ev_totals_rep,
+  "Unaffiliated" = ev_totals_una,
+  "Women" = ev_totals_women,
+  .id = "group"
+)
+
+view(ev_combined)
 ```
-
 ### Step 1: Make the reporting decisions
 
 * What does one number in these files represent? Is it the number of people who voted *that day*, or a running total since early voting began? How can you tell?
@@ -249,11 +466,10 @@ The files are in `data/early_voting/`. Load them and look at them.
 * The early voting files don't include third-party voters. What does that mean if you compare party totals to gender totals?
 
 > *Write your answers here:*
->
-> -
-> -
-> -
-> -
+>One number represents one vote that a person in a specific group from a specific county made in Maryland. It is a number by day that is not combined as each day goes forword because if 40 people aged 18-24 voted on day 2 in Allegany County, then less people can't vote the following day as combined in day 3 at 37 votes
+> There should be 42 rows and 26 columns, because 6 rows x 7 data sets = 42 rows, and there are 25 columns in each of the data set so that shouldnt change, but then you add one more to differentiate what original demographic that voter is from 
+>No because some people could fit into both categories and we don't exactly know where the overlap is. Like in the example, someone can be a women and a democrat but that would be counted separately even though it should only be one vote
+> if there are more people combined as men/women, than in republican and democrat combined it would be logical to assume that the left over numbers would belong to a third party. 
 
 ### Step 2: Write your prompt
 
@@ -262,22 +478,29 @@ You'll probably need two steps: combining and reshaping, then the day-to-day cha
 Remember the optional additions. The AI can't see these files, so a sample of what one looks like helps a lot. These files don't have personal information, so it's fine to paste a few rows.
 
 > **CONTEXT:**
->
+I am working with R with 7 CVS files containing the first six days of early voting turnout in Maryland's 2024 general election. Each file represents a different voter demographic or party. 18-24 year olds, Democrats, Republicans, Unaffiliated, Men, and Women. I already loaded them into R separately 
 > **PROBLEM:**
->
+The data is split across seven different dataframes, and each one is in a wide format, each row is a day, and each Maryland county has its own column. This makes it hard to use the group by and summarise function to compare turnout rates across the Maryland counties and groups over the week
 > **DESIRED OUTCOME:**
->
+A single long datagrame where every row  represetns one county, one day, and for one voter group (with colums like, gorup, day, county, and votes)
+Summary table showing which voter group and which counties grew te most versus, which dropped the most over the six-day period both in raw votes and percentage change. 
 > **TOOLS:**
->
+Use R with tidyverse (dplyr, and tidyr)
 > **TASK:**
->
+combine 7 dataframes into one, adding a group column to who which file each row came from 
+combine dataframe from wide to long so that all county columns become a county column and their valuesbecome a votes column
+calculate a day to day change and the overall change from DAy 1 to Day 6 for each gorup and each county to see which ones grew or lost the most
 > **GUARDRAILS:**
+Dont drop rows/counties/groups
+keep code simple using tidyverse functions 
 
 ### Step 3: The AI's response
 
 Paste a share link to your conversation.
 
 **Link:**
+https://claude.ai/chat/e06141fe-34e8-4176-848a-7d176c1d5031
+
 
 ### Step 4: Understanding the Response
 
@@ -289,10 +512,10 @@ Now it's time to make sure we understand what's going on underneath the hood. An
 * Could the code be made simpler? Better?
 
 > *Write your answers here:*
->
-> -
-> -
-> -
+>I was familiar with teh rename, mutuate, arange, group by, summarise, filter functions
+> I was not familiar with the pivot longer or the wide_all, Parse_number functions
+> Pivot longer reshapes teh datset from a wide format to a longer format to make morerows and less columns. wide all in r or pivot wider does teh opposite of what pivot long does. Parse number removes no numbers like money symbols or commas
+> I think the code looks good as it is. 
 > -
 
 ### Step 5: Adjusting the code
@@ -306,18 +529,95 @@ You may have to repeat this step multiple times.
 Once you're satisfied with the code that AI gave you (at least, before testing it out), paste and run the code below.
 
 ```{r}
-# Paste the AI's first chunk here
+dfs <- list(
+  "18-24"       = ev_totals_1824,
+  "Democrat"    = ev_totals_dem,
+  "Republican"  = ev_totals_rep,
+  "Unaffiliated"= ev_totals_una,
+  "Men"         = ev_totals_men,
+  "Women"       = ev_totals_women,
+  "65+"         = ev_totals_65up     
+)
 
-```
+wide_all <- bind_rows(dfs, .id = "group")
 
-```{r}
-# Paste the AI's next chunk here
+# Sanity check: every group should have the same number of days
+count(wide_all, group)
 
-```
+# 2. Wide -> long ------------------------------------------------------
+# Rename "Day" below if your day column is called something else
+votes_long <- wide_all |>
+  rename(day = Day) |>
+  mutate(day = parse_number(as.character(day))) |>     # handles "Day 1" or 1
+  pivot_longer(
+    cols = -c(group, day),
+    names_to = "county",
+    values_to = "votes",
+    values_transform = \(x) parse_number(as.character(x))  # handles "1,234"
+  )
 
-```{r}
-# Add more chunks if you need them
+# Check: rows should equal groups x days x counties
+nrow(votes_long)
+votes_long |> summarise(groups = n_distinct(group),
+                        days = n_distinct(day),
+                        counties = n_distinct(county))
 
+# 3. Day-to-day change -------------------------------------------------
+votes_daily <- votes_long |>
+  arrange(group, county, day) |>
+  group_by(group, county) |>
+  mutate(
+    daily_change     = votes - lag(votes),
+    daily_pct_change = if_else(lag(votes) > 0, daily_change / lag(votes) * 100, NA_real_)
+  ) |>
+  ungroup()
+
+# 4. Overall Day 1 -> Day 6 change, by group x county ------------------
+change_group_county <- votes_long |>
+  group_by(group, county) |>
+  summarise(
+    day1       = votes[day == min(day)],
+    day6       = votes[day == max(day)],
+    raw_change = day6 - day1,
+    pct_change = if_else(day1 > 0, raw_change / day1 * 100, NA_real_),
+    .groups = "drop"
+  )
+
+# Biggest gainers / decliners
+change_group_county |> arrange(desc(raw_change)) |> slice_head(n = 10)
+change_group_county |> arrange(raw_change)       |> slice_head(n = 10)
+change_group_county |> arrange(desc(pct_change)) |> slice_head(n = 10)
+change_group_county |> arrange(pct_change)       |> slice_head(n = 10)
+
+# 5. Same summary by group only (all counties combined) ----------------
+change_by_group <- votes_long |>
+  group_by(group, day) |>
+  summarise(votes = sum(votes, na.rm = TRUE), .groups = "drop") |>
+  group_by(group) |>
+  summarise(
+    day1       = votes[day == min(day)],
+    day6       = votes[day == max(day)],
+    raw_change = day6 - day1,
+    pct_change = raw_change / day1 * 100
+  ) |>
+  arrange(desc(raw_change))
+
+# 6. Same summary by county only, within one group type ----------------
+# Use only non-overlapping groups, e.g. the parties, to avoid double counting
+change_by_county <- votes_long |>
+  filter(group %in% c("Democrat", "Republican", "Unaffiliated")) |>
+  group_by(county, day) |>
+  summarise(votes = sum(votes, na.rm = TRUE), .groups = "drop") |>
+  group_by(county) |>
+  summarise(
+    day1       = votes[day == min(day)],
+    day6       = votes[day == max(day)],
+    raw_change = day6 - day1,
+    pct_change = raw_change / day1 * 100
+  ) |>
+  arrange(desc(raw_change))
+
+view(dfs)
 ```
 
 ### Step 7: Check the code's work
@@ -326,15 +626,25 @@ Write code to check all of these:
 
 * Your long dataframe has the number of rows you predicted in Step 1, and no `NA`s in the vote counts.
 * Pick one county and one group. Find its day 1 and day 2 numbers in the **original** CSV file, work out the change yourself, and confirm that your new dataframe says the same thing.
+```{r}
+ev_totals_dem |> 
+  select(1, Montgomery) |> 
+  slice(1:2)
+```
+
 * For one group, add up all the counties for day 1 in your long dataframe. Then add up the same row in the original wide file. They should match.
 
 ```{r}
-
+ev_totals_dem |> 
+  slice(1) |> 
+  select(-1) |> 
+  rowSums(na.rm = TRUE)
 ```
 
 **Q2a.** Did the code pass? Did the AI make any assumptions you had to correct? For example, did it treat these as running totals, or try to add up all seven groups?
 
 **A2a.**
+Yes the code did seem to work, I had no issues when I ran the code that claude produced, and it seemed to have correctly producted everything that I had asked for, sorting by day, demographic and combining them into one. 
 
 ### Step 8: Trying again
 
@@ -343,7 +653,7 @@ If the code that AI provided didn't produce the expected result, try again. What
 Make sure those follow up messages between you and AI are included in the link you provided, and paste the updated code below.
 
 If your first attempt running the code did produce the expected result, you can skip this step.
-
+My first attempted ran fine
 ```{r}
 
 ```
@@ -360,17 +670,27 @@ If your first attempt running the code did produce the expected result, you can 
 
 **Q2b.** Statewide, which group's daily turnout grew the most from day 1 to day 6, in percentage terms? Which one fell the most? Write a sentence or two you could use in a story. (Remember: this is only the first six days of early voting.)
 
+Younger voters continue to turn out to vote early, as older voters don't continue to early vote. Simlarly, democrats and women seem to continue to turn out for early voting unlike men and republicans
+
 **A2b.**
 
 ```{r}
+change_by_group |> 
+  arrange(desc(pct_change)) 
+
+
+change_by_group |> 
+  arrange(pct_change) 
 
 ```
 
 **Q2c.** Pick the group from Q2b that grew the most. Which three counties saw the biggest percentage increase for that group from day 1 to day 6? Were there any counties where it *fell*? Look at the actual number of voters, not just the percentages. Is a big percentage change in a small county as meaningful as one in a big county?
-
+It seems like no county saw a positive percent change in votes from day 1 to day six, but baltimore county, baltimore city and anne arundel county seemed to have the smallest negative percent change. 
 **A2c.**
 
 ```{r}
+change_by_county |> 
+  arrange(desc(pct_change))
 
 ```
 
@@ -379,6 +699,28 @@ If your first attempt running the code did produce the expected result, you can 
 **A2d.**
 
 ```{r}
+library(ggplot2)
+library(scales)
+
+statewide_daily <- votes_long |> 
+  filter(group %in% c("Democrat", "Republican", "Unaffiliated")) |> 
+  group_by(group, day) |> 
+  summarise(total_votes = sum(votes, na.rm = TRUE), .groups = "drop")
+
+ggplot(statewide_daily, aes(x = day, y = total_votes, color = group)) +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 2.5) +
+  scale_x_continuous(breaks = 1:6) +
+  scale_y_continuous(labels = comma) +
+  labs(
+    title = "Maryland 2024 Early Voting Turnout by Party",
+    subtitle = "Statewide daily totals for the first six days of early voting (Oct. 24–29)",
+    x = "Day of Early Voting",
+    y = "Total Votes",
+    color = "Voter Group",
+    caption = "Source: Maryland State Board of Elections"
+  ) +
+  theme_minimal()
 
 ```
 
@@ -403,23 +745,39 @@ Open the site in your browser and click through to page 2 and page 3 using the p
 * Some releases focus on the cost of living (prices, healthcare costs, housing and so on). Which words would tell you a release is about that? Make a list. This is a reporting decision, not a coding one.
 
 > *Write your answers here:*
->
-> -
-> -
-> -
-> -
+>Page 1 is listed as page 0 and page 2 is listed as page 1. 
+> 10 releases on each page. if that is the case then there should be 50 releases by the time you get to page 5
+> The title is in the link to the release, the date is underneath the title, but the title is the only part of the release that is linked to the full press release. 
+> The dates range from December 6, 2026 to September 17, 2026, yes there are release before and after November 3
+> Words like, healthcare, hospitals medicare, medicade, doctors, hospital-bills, injuries 
 > -
 > -
 
 ### Step 2: Write your prompt
 
-> *Write your full prompt here, using the template.*
+> **CONTEXT:**
+I am working in R scraping recent press releases from House Democratic Leader Hakeem Jeffreies ([https://democraticleader.house.gov/media/press-releases](https://democraticleader.house.gov/media/press-releases). I want to analyze whether his office's messaging changed after the November 3, 2026 midterm election, which means I need press released from both before and after that date
+> **PROBLEM:**
+Scraping only the first page gives me just the 10 most recent releases. Older releases are spread across multiple paginated pages, and I haven't learned how to make R automatically loop or iterate across multiple pages and combine the results into one dataframe.
+> **DESIRED OUTCOME:**
+A single, clean R dataframe containing all press releases (title, date, URL, and any other relevant fields) from the first five pages of [https://democraticleader.house.gov/media/press-releases](https://democraticleader.house.gov/media/press-releases)
+> **TOOLS:**
+R with rvest, tidyverse (dplyr, purrr), and polite (or Sys.sleep() for polite scraping).
+> **TASK:**
+Put together the URLs for pages 1 through 5 of the press releases page (e.g., checking how the ?page= query parameter works on the site).
+Write a reusable function that scrapes the press release titles, dates, and links from a single page URL.
+Use purrr::map_dfr() (or a for loop) to run that function across pages 1 through 5 and bind them into a single dataframe.
+Include a short pause (Sys.sleep(1)) between requests so I don't overload the server.
+> **GUARDRAILS:**
+Keep the code simple, well-commented, and using standard tidyverse / rvest functions.
+Do not drop any rows or duplicate page 1.
 
 ### Step 3: The AI's response
 
 Paste a share link to your conversation.
 
 **Link:**
+https://claude.ai/chat/75c64b04-e9d8-40b0-9006-441b77c2e462
 
 ### Step 4: Understanding the Response
 
@@ -431,11 +789,9 @@ Now it's time to make sure we understand what's going on underneath the hood. An
 * Could the code be made simpler? Better?
 
 > *Write your answers here:*
->
-> -
-> -
-> -
-> -
+> i understood the mutate, sum, and arange functions
+> I didnt know the tibble function, or the message, or sys.sleep functions
+> Tibble i looked it up and i still don't really know what it does. message function creates a simple diagnostic about progress/actiosn without messing with the code running. The sys.sleep function suspends code execution for a certain amount of time
 
 ### Step 5: Adjusting the code
 
@@ -448,12 +804,108 @@ You may have to repeat this step multiple times.
 Once you're satisfied with the code that AI gave you (at least, before testing it out), paste and run the code below.
 
 ```{r}
-# Paste the AI's first chunk here
+library(rvest)
+library(dplyr)
+library(purrr)
+library(stringr)
+library(lubridate)
+
+base_url <- "https://democraticleader.house.gov"
+list_url <- paste0(base_url, "/media/press-releases")
+
+# 1. Build the URLs for pages 1-5 ------------------------------------------
+# The site's pagination is zero-indexed: the plain URL is page 1 (same as
+# ?page=0), ?page=1 is page 2, and so on. Using page - 1 avoids duplicating
+# or skipping page 1.
+pages <- tibble(
+  page_num = 1:5,
+  page_url = if_else(page_num == 1, list_url,
+                     paste0(list_url, "?page=", page_num - 1))
+)
+
+# 2. Function: scrape one listing page -------------------------------------
+scrape_page <- function(page_url, page_num) {
+  message("Scraping page ", page_num, ": ", page_url)
+  Sys.sleep(1)                       # polite pause between requests
+
+  html <- read_html(page_url)
+
+  # One node per press release in the listing
+  items <- html |> html_elements(".views-row")
+
+  tibble(
+    page_num = page_num,
+    title    = items |> html_element("a") |> html_text2(),
+    url      = items |> html_element("a") |> html_attr("href") |>
+                 url_absolute(base_url),
+    date_raw = items |> html_element("time") |> html_text2(),
+    summary  = items |> html_element("p") |> html_text2()
+  )
+}
+
+# 3. Run across all pages and combine --------------------------------------
+releases <- map2_dfr(pages$page_url, pages$page_num, scrape_page) |>
+  mutate(
+    date   = mdy(date_raw),          # "November 13, 2026" -> Date
+    period = if_else(date < as.Date("2026-11-03"), "pre-election", "post-election")
+  )
+
+# 4. Sanity checks (these don't drop anything) -----------------------------
+count(releases, page_num)            # expect ~10 per page
+sum(is.na(releases$date))            # expect 0
+sum(duplicated(releases$url))        # expect 0
+range(releases$date)                 # does it reach back before Nov 3?
 
 ```
-
+what is n, create function for searching how many times certain words come up like, healthcare, medicade, medicare, hospital, bills insurance etc. is the next prompt that I asked 
 ```{r}
-# Paste the AI's next chunk here
+library(dplyr)
+library(stringr)
+library(tidyr)
+
+# 1. Keywords (regex patterns) ----------------------------------------------
+# \\b = word boundary, so "bill" won't match inside "billion".
+# s? lets the pattern catch plural forms like "bills" or "hospitals".
+keywords <- c(
+  healthcare = "\\bhealth ?care\\b",   # matches "healthcare" and "health care"
+  medicaid   = "\\bmedicaid\\b",
+  medicare   = "\\bmedicare\\b",
+  hospital   = "\\bhospitals?\\b",
+  bill       = "\\bbills?\\b",
+  insurance  = "\\binsurance\\b",
+  aca        = "\\b(aca|affordable care act)\\b",
+  costs      = "\\b(costs?|affordab\\w+)\\b"
+)
+
+# 2. Function: count keyword mentions in a text column ----------------------
+# df       = dataframe with a text column
+# text_col = name of that column (as a string)
+# patterns = named vector of regex patterns
+count_keywords <- function(df, text_col, patterns = keywords) {
+  text <- str_to_lower(df[[text_col]])
+  text[is.na(text)] <- ""                      # avoid NA problems
+
+  counts <- map_dfc(patterns, ~ str_count(text, .x))   # one column per keyword
+  bind_cols(df, counts)
+}
+
+# 3. Use it -------------------------------------------------------------------
+# Combine title + summary so both are searched
+releases <- releases |>
+  mutate(text = paste(title, summary))
+
+releases_kw <- count_keywords(releases, "text")
+
+# 4. Compare pre- vs. post-election ------------------------------------------
+releases_kw |>
+  group_by(period) |>
+  summarise(
+    n_releases = n(),
+    across(names(keywords), sum, .names = "total_{.col}"),
+    across(names(keywords), mean, .names = "per_release_{.col}")
+  ) |>
+  pivot_longer(-period) |>
+  arrange(name, period)
 
 ```
 
@@ -469,11 +921,13 @@ Once you're satisfied with the code that AI gave you (at least, before testing i
 Write YOUR OWN code to check:
 
 * The total number of rows matches what you expected in Step 1, and there are releases from all five pages.
+there were 60 releases, even though I thought there would only be 50 
 * Every release has a title, a date (as an actual date, not text) and some text.
 * The first release in your data matches the top of page 1 on the website, and the last one matches the bottom of page 5.
 * There are no duplicate releases (look back at `get_dupes()` from pre-lab 3). If you find any, look at which page each copy came from. Why might the same release show up twice? What should you do about it?
 
 ```{r}
+nrow(releases)
 
 ```
 
@@ -482,7 +936,7 @@ Write YOUR OWN code to check:
 **Q3a.** Did the code pass all the checks? Did you find any duplicates, and what did you do about them? How accurate was your keyword list? Look at the ones it got wrong. Were they releases it missed, or releases it flagged that it shouldn't have? Change your keyword list if you need to, and explain what you changed. (Remember from the pre-lab: if you change your list to fix the mistakes in your sample, you've tuned it to those 15 releases. To truly test it, draw a new sample with a different seed.)
 
 **A3a.**
-
+Yes it looks fine
 ### Step 8: Trying again
 
 If the code that AI provided didn't produce the expected result, try again. What fixes might you need to make to the prompt?
@@ -508,11 +962,15 @@ If your first attempt running the code did produce the expected result, you can 
 For these questions, split the releases into two groups: before the election (through Nov. 3, 2026) and after it.
 
 **Q3b.** How many releases did the office put out per week before and after the election? How often did releases mention Donald Trump before and after? What share were about the cost of living? Write two or three sentences you could put in a story, and be clear about the date range your data covers.
+Nothing showed up 
 
 **A3b.**
 
 ```{r}
-
+releases |> 
+  filter(between(date, as.Date("2026-10-27"), as.Date("2026-11-10"))) |> 
+  mutate(period = if_else(date < as.Date("2026-11-03"), "Before", "After")) |> 
+  count(period)
 ```
 
 **Q3c.** Using what you learned in lab 12, make a top 10 list of words for the releases before the election and another for the releases after it. (Remember to use custom stop words.) What changed? Remember that you only have the text shown on the list page, not each full release. How does that limit what you can say?
@@ -520,6 +978,7 @@ For these questions, split the releases into two groups: before the election (th
 **A3c.**
 
 ```{r}
+
 
 ```
 
