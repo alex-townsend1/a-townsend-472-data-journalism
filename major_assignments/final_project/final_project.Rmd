@@ -23,28 +23,67 @@ This project analyzes crime statistics in the United States provided by the FBI'
 ```{r}
 options(scipen = 999)
 library(tidyverse)
+library(lubridate)
 library(janitor)
+library(scales)
+library(tidytext)
+library(dplyr)
+library(stringr)
 ```
 ## Set-Up and Clean Names
 ```{r}
 ucr_clean <- read_csv("data/ucr_us.csv") |>
+  slice(-1) |>
+  select(-c(3, 4, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33), -(36:last_col())) |>
   clean_names() |>
+  rename_with(~ str_replace(.x, "_previous_year_count$", "_2425")) |>
+  rename_with(~ str_replace(.x, "_current_year_count$", "_2526")) |>
   mutate(
-    state = str_sub(ori, 1, 2),
     population = as.numeric(population),
-    common_months = as.integer(common_months)
-  ) |>
-  relocate(state, agency_name, agency_unit, pop_code, population, common_months)
+    violent_crime_2425 = as.numeric(violent_crime_2425),
+    violent_crime_2526 = as.numeric(violent_crime_2526),
+    property_crime_2425 = as.numeric(property_crime_2425),
+    property_crime_2526 = as.numeric(property_crime_2526)
+  )
 
-glimpse(ucr_clean)
+view(ucr_clean)
 ```
+The set up did a lot of different things that made it easier to read and then later code the data. First I read the data into the final project. The slice (-1) was to eliminate the first row, because all the first row provided was the time ranges of when the data takes place for. Then the select and the columns were removed, because they are not necessary for this project. It shows more specific times for certain crimes, and I really just want a year to year comparison. Instead of having the first row that either said the column was for the previous year count 2024-2025 and current year count 2025-2026, I changed the column name to make it easier to tell the time period with 8/24-7/25 for previous year and 8/25-7/26 for current year. The mutate creates columns for states and turns every number like population from text into a number since for whatever reason every number acts as character instead of a number. Initially the state column was the last row, so I relocated the state column to be the second column.
 
 ## Question 1: Is crime truly more prevalent in major cities than in suburban or rural areas?
 While metropolitan areas naturally record higher total crime counts, raw numbers don't show whether crime is actually happening at a higher rate proportionally. For example, 30 crimes in Baltimore versus 10 in College Park over a single year clearly means more incidents occurred in Baltimore. However, Baltimore also has a vastly larger population—and in a college town like College Park, a significant portion of the population isn't even living there for roughly five months out of the year. To fairly compare these areas, we have to look beyond raw totals and examine crime relative to population.
 
+  mutate(new_col = (column3 / column5) * 1000)
+
 ```{r}
+#
+violent_rate_24_25 <- ucr_clean |>
+  mutate(violent_rate_2425 = (violent_crime_2425/population) * 100000) |>
+  select(agency_name, population, violent_crime_2425, violent_rate_2425) 
 
 
+violent_rate_24_25
+#
+violent_rate_25_26 <- ucr_clean |>
+  mutate(violent_rate_2526 = (violent_crime_2526/population) * 100000) |>
+  select(agency_name, population, violent_crime_2526, violent_rate_2526) 
+ 
+
+violent_rate_25_26
+#
+property_rate_24_25 <- ucr_clean |>
+  mutate(property_rate_2425 = (property_crime_2425/population) * 100000) |>
+  select(agency_name, population, property_crime_2425, property_rate_2425) 
+
+
+property_rate_24_25
+#
+property_rate_25_26 <- ucr_clean |>
+  mutate(property_rate_2526 = (property_crime_2526/population) * 100000) |>
+  select(agency_name, population, property_crime_2526, property_rate_2526) 
+
+
+property_rate_25_26
 ```
 
 ## Answer 1:
