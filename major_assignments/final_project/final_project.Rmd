@@ -43,45 +43,108 @@ ucr_clean <- read_csv("data/ucr_us.csv") |>
     violent_crime_2425 = as.numeric(violent_crime_2425),
     violent_crime_2526 = as.numeric(violent_crime_2526),
     property_crime_2425 = as.numeric(property_crime_2425),
-    property_crime_2526 = as.numeric(property_crime_2526)
-  )
+    property_crime_2526 = as.numeric(property_crime_2526))
 
 view(ucr_clean)
 ```
 The set up did a lot of different things that made it easier to read and then later code the data. First I read the data into the final project. The slice (-1) was to eliminate the first row, because all the first row provided was the time ranges of when the data takes place for. Then the select and the columns were removed, because they are not necessary for this project. It shows more specific times for certain crimes, and I really just want a year to year comparison. Instead of having the first row that either said the column was for the previous year count 2024-2025 and current year count 2025-2026, I changed the column name to make it easier to tell the time period with 8/24-7/25 for previous year and 8/25-7/26 for current year. The mutate creates columns for states and turns every number like population from text into a number since for whatever reason every number acts as character instead of a number. Initially the state column was the last row, so I relocated the state column to be the second column.
 
 ## Question 1: Is crime truly more prevalent in major cities than in suburban or rural areas?
-While metropolitan areas naturally record higher total crime counts, raw numbers don't show whether crime is actually happening at a higher rate proportionally. For example, 30 crimes in Baltimore versus 10 in College Park over a single year clearly means more incidents occurred in Baltimore. However, Baltimore also has a vastly larger population—and in a college town like College Park, a significant portion of the population isn't even living there for roughly five months out of the year. To fairly compare these areas, we have to look beyond raw totals and examine crime relative to population.
+While metropolitan areas naturally record higher total crime counts, raw numbers don't show whether crime is actually happening at a higher rate proportionally. For example, 30 crimes in Baltimore versus 10 in College Park over a single year clearly means more incidents occurred in Baltimore. However, Baltimore also has a vastly larger population—and in a college town like College Park, a significant portion of the population isn't even living there for roughly five months out of the year. To fairly compare these areas, we have to look beyond raw totals and examine crime relative to population.An MSA requires at least one urbanized core with a population of 50,000 or more, combined with adjacent counties that have a high degree of social and economic integration (measured by commuting patterns). The largest city in that zone is designated a principal city
 
   mutate(new_col = (column3 / column5) * 1000)
 
 ```{r}
-#
 violent_rate_24_25 <- ucr_clean |>
-  mutate(violent_rate_2425 = (violent_crime_2425/population) * 100000) |>
-  select(agency_name, population, violent_crime_2425, violent_rate_2425) 
-
+  mutate(violent_rate_2425 = (violent_crime_2425 / population) * 100000) |>
+  select(agency_name, population, violent_crime_2425, violent_rate_2425) |>
+  mutate(
+    pop_group = factor(
+      case_when(
+        is.na(population) ~ NA_character_,
+         population <= 50000 ~ "Rural/Suburban",
+        population <= 200000 ~ "Urban/Suburban",
+        population > 200000 ~ "Mid/Major Metropolitan City"
+      ),
+     levels = c("Rural/Suburban", "Urban/Suburban", "Mid/Major Metropolitan City")
+    )
+  )
 
 violent_rate_24_25
 #
 violent_rate_25_26 <- ucr_clean |>
-  mutate(violent_rate_2526 = (violent_crime_2526/population) * 100000) |>
-  select(agency_name, population, violent_crime_2526, violent_rate_2526) 
- 
+  mutate(violent_rate_2526 = (violent_crime_2526 / population) * 100000) |>
+  select(agency_name, population, violent_crime_2526, violent_rate_2526) |>
+  mutate(
+    pop_group = factor(
+      case_when(
+        is.na(population) ~ NA_character_,
+         population <= 50000 ~ "Rural/Suburban",
+        population <= 200000 ~ "Urban/Suburban",
+        population > 200000 ~ "Mid/Major Metropolitan City"
+      ),
+      levels = c("Rural/Suburban", "Urban/Suburban", "Mid/Major Metropolitan City")
+    )
+  )
 
 violent_rate_25_26
 #
 property_rate_24_25 <- ucr_clean |>
-  mutate(property_rate_2425 = (property_crime_2425/population) * 100000) |>
-  select(agency_name, population, property_crime_2425, property_rate_2425) 
-
+  mutate(property_rate_2425 = (property_crime_2425 / population) * 100000) |>
+  select(agency_name, population, property_crime_2425, property_rate_2425) |>
+  mutate(
+    pop_group = factor(
+      case_when(
+        is.na(population) ~ NA_character_,
+          population <= 50000 ~ "Rural/Suburban",
+        population <= 200000 ~ "Urban/Suburban",
+        population > 200000 ~ "Mid/Major Metropolitan City"
+      ),
+      levels = c("Rural/Suburban", "Urban/Suburban", "Mid/Major Metropolitan City")
+    )
+  )
 
 property_rate_24_25
 #
 property_rate_25_26 <- ucr_clean |>
-  mutate(property_rate_2526 = (property_crime_2526/population) * 100000) |>
-  select(agency_name, population, property_crime_2526, property_rate_2526) 
+  mutate(property_rate_2526 = (property_crime_2526 / population) * 100000) |>
+  select(agency_name, population, property_crime_2526, property_rate_2526) |>
+  mutate(
+    pop_group = factor(
+      case_when(
+        is.na(population) ~ NA_character_,
+        population <= 50000 ~ "Rural/Suburban",
+        population <= 200000 ~ "Urban/Suburban",
+        population > 200000 ~ "Mid/Major Metropolitan City"
+      ),
+      levels = c("Rural/Suburban", "Urban/Suburban", "Mid/Major Metropolitan City")
+    )
+  )
 
+property_rate_25_26
+```
+```{r}
+violent_rate_24_25 <- violent_rate_24_25 |>
+  filter(violent_rate_2425 >= 0, violent_rate_2425 <= 1000000) |>
+  arrange(desc(violent_rate_2425))
+
+violent_rate_24_25
+#
+violent_rate_25_26 <- violent_rate_25_26 |>
+  filter(violent_rate_2526 >= 0, violent_rate_2526 <= 1000000) |>
+  arrange(desc(violent_rate_2526))
+
+violent_rate_25_26
+#
+property_rate_24_25 <- property_rate_24_25 |>
+  filter(property_rate_2425 >= 0, property_rate_2425 <= 1000000) |>
+  arrange(desc(property_rate_2425))
+
+property_rate_24_25
+#
+property_rate_25_26 <- property_rate_25_26 |>
+  filter(property_rate_2526 >= 0, property_rate_2526 <= 1000000) |>
+  arrange(desc(property_rate_2526))
 
 property_rate_25_26
 ```
@@ -91,16 +154,209 @@ property_rate_25_26
 ----------------------------------------------------------------------------------------------
 ## Question 2: Is ICE really lowering crime rates?
 A big thing that Trump has used to justify the deployment of ICE is that Immigrants are committing violent crimes against Americans. ICE was deployed more heavily starting in January 2025 when he started his second term. While the dataset doesn’t have a nationality tab for criminals, would Trump's claims be validated, say, in high-immigrant cities/communities in states close to the US/Mexico border, like say El Paso and San Diego? 
+Top 10 most immigrant heavy cities near the US/Mexico Boarder for comparison
+1. San Diego, CA - CA0370000, CA0371100
+2. El Paso, TX TX0710000, TX0710200
+3. Chula Vista, CA - CA0370200
+4. Laredo, TX -TX2400100
+5. Brownsville, TX - TX0310100
+6. McAllen, TX - TX1080800
+7. Yuma, AZ - AZ0140000, AZ0140500
+8. National City, CA - CA0370900
+9. El Centro, CA - CA0130400
+10. Calexico, CA - CA0130200
+
+2. Top 10 whitest/least diverrse cities in the United States
+1.Montgomery, Alabama - AL0030000, AL0030100
+2	Toledo, Ohio - OH0480700
+3	Cincinnati, Ohio - OHCIP0000
+4	Birmingham, Alabama	- AL0010200
+5	Chesapeake, Virginia - VA1030000
+6	Baton Rouge, Louisiana - LA0170000, LA0610000
+7 Cleveland, Ohio	- OH0181700, OHCLP0000, OH0181500
+8	Akron, Ohio	- OH0770100
+9	Lubbock, Texas - TX1520000, TX1520200
+10 Memphis, Tennessee -TNMPD0000	
+
+Both of these lists were according to google
 
 ```{r}
+#Combining all the cities with two different ORI
+san_diego_combined <- ucr_clean |>
+  filter(ori %in% c("CA0370000", "CA0371100")) |>
+  summarise(
+    city = "San Diego, CA",
+    ori = paste(ori, collapse = ", "),
+    population = sum(population, na.rm = TRUE),
+    violent_crime_2425 = sum(violent_crime_2425, na.rm = TRUE),
+    violent_crime_2526 = sum(violent_crime_2526, na.rm = TRUE)
+  ) |>
+  mutate(
+    violent_rate_2425 = (violent_crime_2425 / population) * 100000,
+    violent_rate_2526 = (violent_crime_2526 / population) * 100000
+  )
 
+el_paso_combined <- ucr_clean |>
+  filter(ori %in% c("TX0710000", "TX0710200")) |>
+  summarise(
+    city = "El Paso, TX",
+    ori = paste(ori, collapse = ", "),
+    population = sum(population, na.rm = TRUE),
+    violent_crime_2425 = sum(violent_crime_2425, na.rm = TRUE),
+    violent_crime_2526 = sum(violent_crime_2526, na.rm = TRUE)
+  ) |>
+  mutate(
+    violent_rate_2425 = (violent_crime_2425 / population) * 100000,
+    violent_rate_2526 = (violent_crime_2526 / population) * 100000
+  )
+
+yuma_combined <- ucr_clean |>
+  filter(ori %in% c("AZ0140000", "AZ0140500")) |>
+  summarise(
+    city = "Yuma, AZ",
+    ori = paste(ori, collapse = ", "),
+    population = sum(population, na.rm = TRUE),
+    violent_crime_2425 = sum(violent_crime_2425, na.rm = TRUE),
+    violent_crime_2526 = sum(violent_crime_2526, na.rm = TRUE)
+  ) |>
+  mutate(
+    violent_rate_2425 = (violent_crime_2425 / population) * 100000,
+    violent_rate_2526 = (violent_crime_2526 / population) * 100000
+  )
+
+montgomery_combined <- ucr_clean |>
+  filter(ori %in% c("AL0030000", "AL0030100")) |>
+  summarise(
+    city = "Montgomery, AL",
+    ori = paste(ori, collapse = ", "),
+    population = sum(population, na.rm = TRUE),
+    violent_crime_2425 = sum(violent_crime_2425, na.rm = TRUE),
+    violent_crime_2526 = sum(violent_crime_2526, na.rm = TRUE)
+  ) |>
+  mutate(
+    violent_rate_2425 = (violent_crime_2425 / population) * 100000,
+    violent_rate_2526 = (violent_crime_2526 / population) * 100000
+  )
+
+baton_rouge_combined <- ucr_clean |>
+  filter(ori %in% c("LA0170000", "LA0610000")) |>
+  summarise(
+    city = "Baton Rouge, LA",
+    ori = paste(ori, collapse = ", "),
+    population = sum(population, na.rm = TRUE),
+    violent_crime_2425 = sum(violent_crime_2425, na.rm = TRUE),
+    violent_crime_2526 = sum(violent_crime_2526, na.rm = TRUE)
+  ) |>
+  mutate(
+    violent_rate_2425 = (violent_crime_2425 / population) * 100000,
+    violent_rate_2526 = (violent_crime_2526 / population) * 100000
+  )
+
+cleveland_combined <- ucr_clean |>
+  filter(ori %in% c("OH0181700", "OHCLP0000", "OH0181500")) |>
+  summarise(
+    city = "Cleveland, OH",
+    ori = paste(ori, collapse = ", "),
+    population = sum(population, na.rm = TRUE),
+    violent_crime_2425 = sum(violent_crime_2425, na.rm = TRUE),
+    violent_crime_2526 = sum(violent_crime_2526, na.rm = TRUE)
+  ) |>
+  mutate(
+    violent_rate_2425 = (violent_crime_2425 / population) * 100000,
+    violent_rate_2526 = (violent_crime_2526 / population) * 100000
+  )
+
+lubbock_combined <- ucr_clean |>
+  filter(ori %in% c("TX1520000", "TX1520200")) |>
+  summarise(
+    city = "Lubbock, TX",
+    ori = paste(ori, collapse = ", "),
+    population = sum(population, na.rm = TRUE),
+    violent_crime_2425 = sum(violent_crime_2425, na.rm = TRUE),
+    violent_crime_2526 = sum(violent_crime_2526, na.rm = TRUE)
+  ) |>
+  mutate(
+    violent_rate_2425 = (violent_crime_2425 / population) * 100000,
+    violent_rate_2526 = (violent_crime_2526 / population) * 100000
+  )
 ```
 
+```{r}
+#single cities
+single_cities_combined <- ucr_clean |>
+  mutate(
+    city = case_when(
+      ori == "CA0370200" ~ "Chula Vista, CA",
+      ori == "TX2400100" ~ "Laredo, TX",
+      ori == "TX0310100" ~ "Brownsville, TX",
+      ori == "TX1080800" ~ "McAllen, TX",
+      ori == "CA0370900" ~ "National City, CA",
+      ori == "CA0130400" ~ "El Centro, CA",
+      ori == "CA0130200" ~ "Calexico, CA",
+      ori == "OH0480700" ~ "Toledo, OH",
+      ori == "OHCIP0000" ~ "Cincinnati, OH",
+      ori == "AL0010200" ~ "Birmingham, AL",
+      ori == "VA1030000" ~ "Chesapeake, VA",
+      ori == "OH0770100" ~ "Akron, OH",
+      ori == "TNMPD0000" ~ "Memphis, TN",
+      TRUE ~ NA_character_
+    )
+  ) |>
+  filter(!is.na(city)) |>
+  group_by(city) |>
+  summarise(
+    ori = paste(ori, collapse = ", "),
+    population = sum(population, na.rm = TRUE),
+    violent_crime_2425 = sum(violent_crime_2425, na.rm = TRUE),
+    violent_crime_2526 = sum(violent_crime_2526, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  mutate(
+    violent_rate_2425 = (violent_crime_2425 / population) * 100000,
+    violent_rate_2526 = (violent_crime_2526 / population) * 100000
+  )
+```
+
+```{r}
+#view together
+all_cities_combined <- bind_rows(
+  san_diego_combined,
+  el_paso_combined,
+  yuma_combined,
+  montgomery_combined,
+  baton_rouge_combined,
+  cleveland_combined,
+  lubbock_combined,
+  single_cities_combined
+) |>
+  filter(
+    population > 0,
+    violent_rate_2526 >= 0,
+    violent_rate_2526 <= 1000000
+  ) |>
+  arrange(desc(violent_rate_2526))
+
+all_cities_rates_only <- all_cities_combined |>
+  select(city, violent_rate_2425, violent_rate_2526)
+
+all_cities_rates_only
+```
 ## Answer 2:
 ---------------------------------------------------------------------------------------------
 ## Question 3: Where are we seeing crime diminish the most?
 The FBI says that crime has decreased in the past year. Is this true nationwide, or is it more prominent in some areas over others? Are they talking about the overall total number of crimes reported, or individual areas? 
 ```{r}
+violent_pct_change <- ucr_clean |>
+  filter(population > 0) |>
+  mutate(
+    violent_rate_2425 = (violent_crime_2425 / population) * 100000,
+    violent_rate_2526 = (violent_crime_2526 / population) * 100000,
+    violent_pct_change = ((violent_rate_2526 - violent_rate_2425) / abs(violent_rate_2425)) * 100
+  ) |>
+select(agency_name, ori, population, violent_rate_2425, violent_rate_2526, violent_pct_change) |>
+  arrange(desc(abs(violent_pct_change)))
+
+violent_pct_change
 
 ```
 ## Answer 3:
