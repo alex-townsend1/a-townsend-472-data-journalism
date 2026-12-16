@@ -42,115 +42,108 @@ ucr_clean <- read_csv("data/ucr_us.csv") |>
     population = as.numeric(population),
     violent_crime_2425 = as.numeric(violent_crime_2425),
     violent_crime_2526 = as.numeric(violent_crime_2526),
+    murder_2425 = as.numeric(murder_2425),
+    murder_2526 = as.numeric(murder_2526),
+    rape_2425 = as.numeric(rape_2425),
+    rape_2526 = as.numeric(rape_2526),
+    robbery_2425 = as.numeric(robbery_2425),
+    robbery_2526 = as.numeric(robbery_2526),
+    aggravated_assault_2425 = as.numeric(aggravated_assault_2425),
+    aggravated_assault_2526 = as.numeric(aggravated_assault_2526),
     property_crime_2425 = as.numeric(property_crime_2425),
-    property_crime_2526 = as.numeric(property_crime_2526))
+    property_crime_2526 = as.numeric(property_crime_2526),
+    burglary_2425 = as.numeric(burglary_2425),
+    burglary_2526 = as.numeric(burglary_2526),
+    larceny_theft_2425 = as.numeric(larceny_theft_2425),
+    larceny_theft_2526 = as.numeric(larceny_theft_2526),
+    motor_vehicle_theft_2425 = as.numeric(motor_vehicle_theft_2425),
+    motor_vehicle_theft_2526 = as.numeric(motor_vehicle_theft_2526),
+    arson_2425 = as.numeric(arson_2425),
+    arson_2526 = as.numeric(arson_2526)
+  )
 
 view(ucr_clean)
+glimpse(ucr_clean)
 ```
-The set up did a lot of different things that made it easier to read and then later code the data. First I read the data into the final project. The slice (-1) was to eliminate the first row, because all the first row provided was the time ranges of when the data takes place for. Then the select and the columns were removed, because they are not necessary for this project. It shows more specific times for certain crimes, and I really just want a year to year comparison. Instead of having the first row that either said the column was for the previous year count 2024-2025 and current year count 2025-2026, I changed the column name to make it easier to tell the time period with 8/24-7/25 for previous year and 8/25-7/26 for current year. The mutate creates columns for states and turns every number like population from text into a number since for whatever reason every number acts as character instead of a number. Initially the state column was the last row, so I relocated the state column to be the second column.
+The set up did a lot of different things that made it easier to read and then later code the data. First I read the data into the final project. The slice (-1) was to eliminate the first row, because all the first row provided was the time ranges of when the data takes place for. Then the select and the columns were removed, because they are not necessary for this project. It shows more specific times for certain crimes, and I really just want a year to year comparison. Instead of having the first row that either said the column was for the previous year count 2024-2025 and current year count 2025-2026, I changed the column name to make it easier to tell the time period with 8/24-7/25 for previous year and 8/25-7/26 for current year. The mutate turns every number like population from text into a number since for whatever reason every number acts as character instead of a number. 
 
 ## Question 1: Is crime truly more prevalent in major cities than in suburban or rural areas?
-While metropolitan areas naturally record higher total crime counts, raw numbers don't show whether crime is actually happening at a higher rate proportionally. For example, 30 crimes in Baltimore versus 10 in College Park over a single year clearly means more incidents occurred in Baltimore. However, Baltimore also has a vastly larger population—and in a college town like College Park, a significant portion of the population isn't even living there for roughly five months out of the year. To fairly compare these areas, we have to look beyond raw totals and examine crime relative to population.An MSA requires at least one urbanized core with a population of 50,000 or more, combined with adjacent counties that have a high degree of social and economic integration (measured by commuting patterns). The largest city in that zone is designated a principal city
+While metropolitan areas naturally record higher total crime counts, raw numbers don't show whether crime is actually happening at a higher rate proportionally. For example, 30 crimes in Baltimore versus 10 in College Park over a single year clearly means more incidents occurred in Baltimore. However, Baltimore also has a vastly larger population—and in a college town like College Park, a significant portion of the population isn't even living there for roughly five months out of the year. To fairly compare these areas, we have to look beyond raw totals and examine crime relative to population. Therefore, I used crime rate formula which is crime rate = number of (reported crimes/total population) x 100,000. This expresses crime as incidents per 100,000 residents to fairly compare cities and regions of different sizes. I then categorized cities by three levels of population being rural/suburban of 50,000 residents or less, urban/suburban of a population between 50,000 and 200,000 residents, then last is mid to major metropolitan city that has more than 200,000 residents. Therefore I am able to size which 
 
   mutate(new_col = (column3 / column5) * 1000)
 
 ```{r}
 violent_rate_24_25 <- ucr_clean |>
+  filter(population > 0) |>                       
   mutate(violent_rate_2425 = (violent_crime_2425 / population) * 100000) |>
   select(agency_name, population, violent_crime_2425, violent_rate_2425) |>
   mutate(
     pop_group = factor(
       case_when(
-        is.na(population) ~ NA_character_,
-         population <= 50000 ~ "Rural/Suburban",
+        is.na(population)    ~ NA_character_,
+        population <= 50000  ~ "Rural/Suburban",
         population <= 200000 ~ "Urban/Suburban",
-        population > 200000 ~ "Mid/Major Metropolitan City"
+        population > 200000  ~ "Mid/Major Metropolitan City"
       ),
-     levels = c("Rural/Suburban", "Urban/Suburban", "Mid/Major Metropolitan City")
+      levels = c("Rural/Suburban", "Urban/Suburban", "Mid/Major Metropolitan City")
     )
   )
 
-violent_rate_24_25
 #
 violent_rate_25_26 <- ucr_clean |>
+  filter(population > 0) |>
   mutate(violent_rate_2526 = (violent_crime_2526 / population) * 100000) |>
   select(agency_name, population, violent_crime_2526, violent_rate_2526) |>
   mutate(
     pop_group = factor(
       case_when(
-        is.na(population) ~ NA_character_,
-         population <= 50000 ~ "Rural/Suburban",
+        is.na(population)    ~ NA_character_,
+        population <= 50000  ~ "Rural/Suburban",
         population <= 200000 ~ "Urban/Suburban",
-        population > 200000 ~ "Mid/Major Metropolitan City"
+        population > 200000  ~ "Mid/Major Metropolitan City"
       ),
       levels = c("Rural/Suburban", "Urban/Suburban", "Mid/Major Metropolitan City")
     )
   )
-
-violent_rate_25_26
 #
 property_rate_24_25 <- ucr_clean |>
+  filter(population > 0) |>
   mutate(property_rate_2425 = (property_crime_2425 / population) * 100000) |>
   select(agency_name, population, property_crime_2425, property_rate_2425) |>
   mutate(
     pop_group = factor(
       case_when(
-        is.na(population) ~ NA_character_,
-          population <= 50000 ~ "Rural/Suburban",
+        is.na(population)    ~ NA_character_,
+        population <= 50000  ~ "Rural/Suburban",
         population <= 200000 ~ "Urban/Suburban",
-        population > 200000 ~ "Mid/Major Metropolitan City"
+        population > 200000  ~ "Mid/Major Metropolitan City"
       ),
       levels = c("Rural/Suburban", "Urban/Suburban", "Mid/Major Metropolitan City")
     )
   )
-
-property_rate_24_25
 #
 property_rate_25_26 <- ucr_clean |>
+  filter(population > 0) |>
   mutate(property_rate_2526 = (property_crime_2526 / population) * 100000) |>
   select(agency_name, population, property_crime_2526, property_rate_2526) |>
   mutate(
     pop_group = factor(
       case_when(
-        is.na(population) ~ NA_character_,
-        population <= 50000 ~ "Rural/Suburban",
+        is.na(population)    ~ NA_character_,
+        population <= 50000  ~ "Rural/Suburban",
         population <= 200000 ~ "Urban/Suburban",
-        population > 200000 ~ "Mid/Major Metropolitan City"
+        population > 200000  ~ "Mid/Major Metropolitan City"
       ),
       levels = c("Rural/Suburban", "Urban/Suburban", "Mid/Major Metropolitan City")
     )
   )
 
-property_rate_25_26
+View(violent_rate_24_25  |> arrange(desc(violent_rate_2425)))
+View(violent_rate_25_26  |> arrange(desc(violent_rate_2526)))
+View(property_rate_24_25 |> arrange(desc(property_rate_2425)))
+View(property_rate_25_26 |> arrange(desc(property_rate_2526)))
+
 ```
-```{r}
-violent_rate_24_25 <- violent_rate_24_25 |>
-  filter(violent_rate_2425 >= 0, violent_rate_2425 <= 1000000) |>
-  arrange(desc(violent_rate_2425))
-
-violent_rate_24_25
-#
-violent_rate_25_26 <- violent_rate_25_26 |>
-  filter(violent_rate_2526 >= 0, violent_rate_2526 <= 1000000) |>
-  arrange(desc(violent_rate_2526))
-
-violent_rate_25_26
-#
-property_rate_24_25 <- property_rate_24_25 |>
-  filter(property_rate_2425 >= 0, property_rate_2425 <= 1000000) |>
-  arrange(desc(property_rate_2425))
-
-property_rate_24_25
-#
-property_rate_25_26 <- property_rate_25_26 |>
-  filter(property_rate_2526 >= 0, property_rate_2526 <= 1000000) |>
-  arrange(desc(property_rate_2526))
-
-property_rate_25_26
-```
-
-## Answer 1:
-
 ----------------------------------------------------------------------------------------------
 ## Question 2: Is ICE really lowering crime rates?
 A big thing that Trump has used to justify the deployment of ICE is that Immigrants are committing violent crimes against Americans. ICE was deployed more heavily starting in January 2025 when he started his second term. While the dataset doesn’t have a nationality tab for criminals, would Trump's claims be validated, say, in high-immigrant cities/communities in states close to the US/Mexico border, like say El Paso and San Diego? 
@@ -341,39 +334,186 @@ all_cities_rates_only <- all_cities_combined |>
 
 all_cities_rates_only
 ```
-## Answer 2:
 ---------------------------------------------------------------------------------------------
 ## Question 3: Where are we seeing crime diminish the most?
-The FBI says that crime has decreased in the past year. Is this true nationwide, or is it more prominent in some areas over others? Are they talking about the overall total number of crimes reported, or individual areas? 
-```{r}
-violent_pct_change <- ucr_clean |>
-  filter(population > 0) |>
-  mutate(
-    violent_rate_2425 = (violent_crime_2425 / population) * 100000,
-    violent_rate_2526 = (violent_crime_2526 / population) * 100000,
-    violent_pct_change = ((violent_rate_2526 - violent_rate_2425) / abs(violent_rate_2425)) * 100
-  ) |>
-select(agency_name, ori, population, violent_rate_2425, violent_rate_2526, violent_pct_change) |>
-  arrange(desc(abs(violent_pct_change)))
+The FBI says that crime has decreased in the past year. Is this true nationwide, or is it more prominent in some areas over others? 
+Sort Counties by Each Individual State 
 
-violent_pct_change
+```{r}
+view(ucr_clean["ori"])
+
+state_totals <- ucr_clean |>
+  mutate(state = str_sub(ori, 1, 2),
+  state = case_when(
+    ori == "Grand Total" ~ "Grand Total",
+    state == "NB" ~ "NE",
+    TRUE~ state)) |>
+  group_by(state) |>
+  summarise(
+    agencies = n(),
+    across(c(population,
+             violent_crime_2425, violent_crime_2526,
+             murder_2425, murder_2526,
+             rape_2425, rape_2526,
+             robbery_2425, robbery_2526,
+             aggravated_assault_2425, aggravated_assault_2526,
+             property_crime_2425, property_crime_2526,
+             burglary_2425, burglary_2526,
+             larceny_theft_2425, larceny_theft_2526,
+             motor_vehicle_theft_2425, motor_vehicle_theft_2526,
+             arson_2425, arson_2526),
+           ~ sum(.x, na.rm = TRUE)),
+            .groups = "drop") |>
+  mutate(agencies = if_else(
+    state == "Grand Total",
+    sum(agencies[state != "Grand Total"]),
+    agencies)) |>
+  arrange(state != "Grand Total", state)   
+
+state_totals <- state_totals |>
+  mutate(total_crime_2425 = violent_crime_2425 + property_crime_2425,
+         total_crime_2526 = violent_crime_2526 + property_crime_2526,
+         total_pct_change = (total_crime_2526 - total_crime_2425) / total_crime_2425 * 100)
+
+state_totals |>
+  filter(state != "Grand Total") |>
+  arrange(desc(total_pct_change)) |>
+  select(state, total_crime_2425, total_crime_2526, total_pct_change) |>
+  View()
 
 ```
-## Answer 3:
+
 ----------------------------------------------------------------------------------------------
 ## Question 4: Where are we seeing crime rates rise?
 The United States has many different cities and counties; I would find it hard to believe that crime has decreased in every single city in the United States under the UCR. What are some of these places that didn’t see crime diminish, and what might be happening in these areas that could explain it? 
 ```{r}
+city_change <- ucr_clean |>
+  filter(ori != "Grand Total") |>
+  mutate(
+    state = str_sub(ori, 1, 2),
+    total_crime_2425 = violent_crime_2425 + property_crime_2425,
+    total_crime_2526 = violent_crime_2526 + property_crime_2526,
+    total_pct_change = (total_crime_2526 - total_crime_2425) / total_crime_2425 * 100,
+    violent_pct_change = (violent_crime_2526 - violent_crime_2425) / violent_crime_2425 * 100,
+    property_pct_change = (property_crime_2526 - property_crime_2425) / property_crime_2425 * 100,
+    murder_pct_change = (murder_2526 - murder_2425) / murder_2425 * 100,
+    rape_pct_change = (rape_2526 - rape_2425) / rape_2425 * 100,
+    robbery_pct_change = (robbery_2526 - robbery_2425) / robbery_2425 * 100,
+    aggravated_assault_pct_change = (aggravated_assault_2526 - aggravated_assault_2425) / aggravated_assault_2425 * 100,
+    burglary_pct_change = (burglary_2526 - burglary_2425) / burglary_2425 * 100,
+    larceny_theft_pct_change = (larceny_theft_2526 - larceny_theft_2425) / larceny_theft_2425 * 100,
+    motor_vehicle_theft_pct_change = (motor_vehicle_theft_2526 - motor_vehicle_theft_2425) / motor_vehicle_theft_2425 * 100,
+    arson_pct_change = (arson_2526 - arson_2425) / arson_2425 * 100
+  )
+
+city_change |>
+  filter(is.finite(total_pct_change), total_pct_change > 0) |>
+  arrange(desc(total_pct_change)) |>
+  select(state, agency_name, population, total_crime_2425, total_crime_2526, total_pct_change) |>
+  View()
 
 ```
-
-## Answer 4:
 ----------------------------------------------------------------------------------------------
 ## Question 5: What types of violent crimes are rising and falling? (Murders, Homicides, Rapes, Robberies, Aggravated Assaults, etc.)
 The UCR said that there was an 18.3 percent drop in murders from August 2025 - July 2026. They said there was a 12 percent drop in property crime over the same time frame. What crimes have seen the biggest dip in reporting, and where do laws exist in the country to reduce those crimes? 
 ```{r}
+state_individual <- state_totals |>
+  mutate(
+    murder_pct_change = (murder_2526 - murder_2425) / murder_2425 * 100,
+    rape_pct_change = (rape_2526 - rape_2425) / rape_2425 * 100,
+    robbery_pct_change = (robbery_2526 - robbery_2425) / robbery_2425 * 100,
+    aggravated_assault_pct_change = (aggravated_assault_2526 - aggravated_assault_2425) / aggravated_assault_2425 * 100,
+    burglary_pct_change = (burglary_2526 - burglary_2425) / burglary_2425 * 100,
+    larceny_theft_pct_change = (larceny_theft_2526 - larceny_theft_2425) / larceny_theft_2425 * 100,
+    motor_vehicle_theft_pct_change = (motor_vehicle_theft_2526 - motor_vehicle_theft_2425) / motor_vehicle_theft_2425 * 100,
+    arson_pct_change = (arson_2526 - arson_2425) / arson_2425 * 100
+  )
 
+#
+state_murder <- state_individual |>
+  filter(state != "Grand Total") |>
+  arrange(desc(murder_pct_change)) |>
+  select(state, murder_2425, murder_2526, murder_pct_change) 
+
+View(state_murder)
+#
+state_rape <- state_individual|>
+  filter(state != "Grand Total") |>
+  arrange(desc(rape_pct_change)) |>
+  select(state, rape_2425, rape_2526, rape_pct_change) 
+
+View(state_rape)
+#
+state_robbery <- state_individual|>
+  filter(state != "Grand Total") |>
+  arrange(desc(robbery_pct_change)) |>
+  select(state, robbery_2425, robbery_2526, robbery_pct_change) 
+ 
+View(state_robbery)
+#
+state_assault <- state_individual|>
+  filter(state != "Grand Total") |>
+  arrange(desc(aggravated_assault_pct_change)) |>
+  select(state, aggravated_assault_2425, aggravated_assault_2526, aggravated_assault_pct_change) 
+
+View(state_assault)
+#
+state_burglary <- state_individual|>
+  filter(state != "Grand Total") |>
+  arrange(desc(burglary_pct_change)) |>
+  select(state, burglary_2425, burglary_2526, burglary_pct_change) 
+  
+View(state_burglary)
+#
+state_larceny <- state_individual|>
+  filter(state != "Grand Total") |>
+  arrange(desc(larceny_theft_pct_change)) |>
+  select(state, larceny_theft_2425, larceny_theft_2526, larceny_theft_pct_change) 
+  
+View(state_larceny)
+#
+state_motor_theft <- state_individual|>
+  filter(state != "Grand Total") |>
+  arrange(desc(motor_vehicle_theft_pct_change)) |>
+  select(state, motor_vehicle_theft_2425, motor_vehicle_theft_2526, motor_vehicle_theft_pct_change) 
+
+View(state_motor_theft)
+#
+state_arson <- state_individual|>
+  filter(state != "Grand Total") |>
+  arrange(desc(arson_pct_change)) |>
+  select(state, arson_2425, arson_2526, arson_pct_change) 
+
+View(state_arson)
 ```
-
-## Answer 5:
 ----------------------------------------------------------------------------------------------
+#Final Memo Story 
+
+The FBI's UCR data through July 2026 shows murder down around 18% and violent crime down 8% over the past 12 months, across 15,000 departments. This is the same pace as the previous 12 month period 24-25, and the drop continues. The story is who and where gets credit for seeing a continuous drop in crime rate across the United States, and who isn't. A handful of big police departments account for a large portion of them. Memphis, known for having high crime rates has seen a decrease in murder rates, from 45% down to 41%. The data shows that while these broad claims that crime overall has decreased across most of the US. when taking a closer look at specific crimes, rural states and areas are shown to be some hotspots where these crime rates are not going down. 
+
+What the Data Shows: 
+1. Rural -most in 24/25 for violent crime, major mid major not until 12 - Memphis
+Rural -most in 25/26 for violent crime, major mid major not until 32 - Detriot
+Rural -most in 24/25 for property crime, major mid major not until 91 - Memphis
+Rural -most in 25/26 for property crime, Major/mid major not until 94 - Portland Oregon
+
+The data shows that there are higher violent and property crime rates in rural/suburban areas with less than 50,000 people. So while there might be more actual crimes being committed in big metro cities, when comparing the region size on the same scale, more crimes actually happen in less population dense areas. 
+
+2. From the UCR data, it actually supports the opposite of what Trump Claims to be true. The first 6 cities (Memphis, Birmingham, Cleveland, Cincinatti, Akron, Toledo) with the highest violent crime rate in both 2024/2025 and 2025/2026 are areas that have very few immigrants in comparison to cities closer to the boarder that have a high immigrant count. 
+
+3. The UCR's statement that total crime has been going down over the past year from 24/25 to 25/26 is a correct statement overall. The only state that the data said had an increase in total crime was Alaska, every other state plus DC, besides Alaska saw a decrease in total crime rate. 
+
+4. This is the same style of question as question 3, only this is looking more at individual cities than the state as a whole. From the data it shows that Florida has 3 of the top 5 cities that have seen the most total crime increase over the last year. 
+
+5. Both North and South Dakota have seen an increase in arson cases which could be interesting to report on. On top of that DC has seen an almost 45% decrease in the amount of murder from 24-25 to 25-26. Alaska leads all states with the most motor vehicle thefts and larcenies with no decrease from year to year. 
+
+Data Strengths: 
+The UCR covers around 312 million US residents, the offenses are clearly stated and categorized specific crimes. It also covers over 15,000 departments accounting for population size across those deparments and across the United States so we are able to see some geographic trends. We can still compare specific cities and counties and calculate crime rates per 100,000 people which some national totals aren't able to do.
+
+Data Limits: The file only shows from 24-25 to 25-26, so it can see a trend over a longer period of time. Reporting is voluntary, and there are still a lot of agencies that did not participate in the survey to the UCR. There are a lot of agencies that are duplicated or either have reported zero for a populations like state police or college town police, so no rates can be calculated for them. Some of cities look a little unrealistic like Volusia in Florida that went from 7 violent crimes to 206 violent crimes, and while not impossible it does seem highly improbable. The UCR also goes based off the Hierarchy Rule, meaning that if someone committs multiple crimes within that crime committing period only the worst of the crimes would be counted. Say if someone committed a robbery but then also murdered someone, only the murder would be counted towards the UCR data even though technically both crimes were committed. 
+
+How to verify: 
+Try to get in contact with people who create the UCR to understand how it is constructed into the data file. Then confirm the UCR with individualized state and local departments records that did report to the UCR to see if those statistics align. Also check both data from 24-25 and 25-26 to see that both years have the matched with the data from the UCR. Before publishing, give each individual county/department that reported a chance to confirm everything that was reported in a records system is correct. 
+
+Last Notes: 
+I would examine 10 departments that are completely different from one another, whether it be location in the United states, immigration population, high in violent crime low in property crime, visa versa, low/high overall population. Of those 10 department I would talk to law enforcement officers, the courts etc. I would also talk to people in the area, ask about public perception of police and of safety, as well as law makers and politicians in those towns to ask what they are doing to try and make their city safer/less crime ridden. 
